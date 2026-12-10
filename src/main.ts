@@ -1,60 +1,131 @@
 import './style.css'
-import heroImg from './assets/hero.png'
-import typescriptLogo from './assets/typescript.svg'
-import viteLogo from './assets/vite.svg'
-import { setupCounter } from './counter.ts'
+import p5 from 'p5'
+import { buildMandalaScene, createMandalaSpec } from './core/generator.ts'
+import { DEFAULT_PALETTE_ID, getNextPaletteId } from './core/palettes.ts'
+import { generateRandomSeed } from './core/rng.ts'
+import type { MandalaParams, MandalaScene, SavedMandalaEntry } from './core/types.ts'
+import { renderSceneToP5 } from './renderers/p5Renderer.ts'
+import { downloadMandalaSvg } from './renderers/svgRenderer.ts'
+import {
+  clearSeedHistory,
+  loadSeedHistory,
+  recordSeedInHistory,
+} from './storage/history.ts'
+import { StudioControls } from './ui/controls.ts'
 
-document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
-<section id="center">
-  <div class="hero">
-    <img src="${heroImg}" class="base" width="170" height="179">
-    <img src="${typescriptLogo}" class="framework" alt="TypeScript logo"/>
-    <img src="${viteLogo}" class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/main.ts</code> and save to test <code>HMR</code></p>
-  </div>
-  <button id="counter" type="button" class="counter"></button>
-</section>
+function computeCanvasSize(): number {
+  const stage = document.getElementById('canvas-stage')
+  if (stage) {
+    const rect = stage.getBoundingClientRect()
+    const availableW = Math.max(260, rect.width - 76)
+    const availableH = Math.max(260, rect.height - 116)
+    return Math.floor(Math.min(availableW, availableH, 860))
+  }
+  return Math.floor(Math.min(window.innerWidth - 40, window.innerHeight - 120, 720))
+}
 
-<div class="ticks"></div>
+function getInitialParams(history: SavedMandalaEntry[]): MandalaParams {
+  if (history.length > 0) {
+    return { ...history[0].params }
+  }
+  return {
+    seed: generateRandomSeed(),
+    paletteId: DEFAULT_PALETTE_ID,
+    density: 0,
+    sharpness: 0,
+    overlap: 0.25,
+    lineVariation: 0.35,
+    fillMode: 'gradient',
+  }
+}
 
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#documentation-icon"></use></svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank">
-          <img class="logo" src="${viteLogo}" alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://www.typescriptlang.org" target="_blank">
-          <img class="button-icon" src="${typescriptLogo}" alt="">
-          Learn more
-        </a>
-      </li>
-    </ul>
-  </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#social-icon"></use></svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li><a href="https://github.com/vitejs/vite" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#github-icon"></use></svg>GitHub</a></li>
-      <li><a href="https://chat.vite.dev/" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#discord-icon"></use></svg>Discord</a></li>
-      <li><a href="https://x.com/vite_js" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#x-icon"></use></svg>X.com</a></li>
-      <li><a href="https://bsky.app/profile/vite.dev" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#bluesky-icon"></use></svg>Bluesky</a></li>
-    </ul>
-  </div>
-</section>
+let history = loadSeedHistory()
+let params: MandalaParams = getInitialParams(history)
+history = recordSeedInHistory(params)
 
-<div class="ticks"></div>
-<section id="spacer"></section>
-`
+let p5Instance: p5 | null = null
+let currentScene: MandalaScene | null = null
 
-setupCounter(document.querySelector<HTMLButtonElement>('#counter')!)
+const controls = new StudioControls({
+  onNewMandala: () => {
+    params = {
+      ...params,
+      seed: generateRandomSeed(),
+    }
+    history = recordSeedInHistory(params)
+    rebuildAndRender()
+  },
+
+  onCyclePalette: () => {
+    params = {
+      ...params,
+      paletteId: getNextPaletteId(params.paletteId),
+    }
+    history = recordSeedInHistory(params)
+    rebuildAndRender()
+  },
+
+  onChangeParams: (patch) => {
+    params = {
+      ...params,
+      ...patch,
+    }
+    history = recordSeedInHistory(params)
+    rebuildAndRender()
+  },
+
+  onSelectHistory: (entry) => {
+    params = { ...entry.params }
+    rebuildAndRender()
+  },
+
+  onClearHistory: () => {
+    history = clearSeedHistory()
+    rebuildAndRender()
+  },
+
+  onExportSvg: () => {
+    const spec = createMandalaSpec(params)
+    const exportScene = buildMandalaScene(spec, 500)
+    downloadMandalaSvg(exportScene)
+  },
+})
+
+function rebuildAndRender(): void {
+  const spec = createMandalaSpec(params)
+  const canvasSize = p5Instance ? Math.min(p5Instance.width, p5Instance.height) : computeCanvasSize()
+  const radius = canvasSize * 0.455
+  currentScene = buildMandalaScene(spec, radius)
+
+  controls.syncState(params, spec, history)
+
+  if (p5Instance) {
+    p5Instance.redraw()
+  }
+}
+
+const sketch = (p: p5) => {
+  p.setup = () => {
+    const size = computeCanvasSize()
+    p.createCanvas(size, size)
+    p.pixelDensity(Math.min(window.devicePixelRatio || 1, 2))
+    p.noLoop()
+    rebuildAndRender()
+  }
+
+  p.windowResized = () => {
+    const size = computeCanvasSize()
+    p.resizeCanvas(size, size)
+    rebuildAndRender()
+  }
+
+  p.draw = () => {
+    if (!currentScene) return
+    renderSceneToP5(p, currentScene)
+  }
+}
+
+const container = document.getElementById('app')
+if (container) {
+  p5Instance = new p5(sketch, container)
+}

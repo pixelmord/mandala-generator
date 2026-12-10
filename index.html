@@ -2,12 +2,204 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>mandala-generator</title>
+    <title>Mandala Atelier — Geometric Mandala Generator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
-    <div id="app"></div>
+    <div class="studio-shell">
+      <main class="canvas-stage" id="canvas-stage">
+        <div class="canvas-frame">
+          <div id="app" class="canvas-mount" aria-label="Generated geometric mandala"></div>
+        </div>
+        <div class="stage-meta" aria-live="polite">
+          <span class="meta-pill">
+            <span class="meta-label">Seed</span>
+            <code id="meta-seed" class="meta-value">—</code>
+          </span>
+          <span class="meta-pill">
+            <span class="meta-label">Symmetry</span>
+            <span id="meta-symmetry" class="meta-value">—</span>
+          </span>
+          <span class="meta-pill">
+            <span class="meta-label">Rings</span>
+            <span id="meta-rings" class="meta-value">—</span>
+          </span>
+        </div>
+      </main>
+
+      <aside class="control-panel" aria-label="Mandala controls">
+        <header class="panel-header">
+          <div>
+            <p class="eyebrow">Geometric Studio</p>
+            <h1 class="studio-title">Mandala Atelier</h1>
+          </div>
+          <button
+            type="button"
+            id="btn-export-svg"
+            class="btn btn-ghost btn-icon"
+            title="Download standalone SVG (S)"
+          >
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <path d="M10 3v10m0 0l-3.5-3.5M10 13l3.5-3.5M4 15.5h12" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>SVG</span>
+          </button>
+        </header>
+
+        <section class="control-section primary-actions">
+          <button type="button" id="btn-new-mandala" class="btn btn-primary">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <circle cx="10" cy="10" r="6.5" />
+              <path d="M10 3.5v13M3.5 10h13M5.4 5.4l9.2 9.2M14.6 5.4l-9.2 9.2" stroke-linecap="round" />
+            </svg>
+            <span>New Mandala</span>
+          </button>
+          <button type="button" id="btn-cycle-palette" class="btn btn-secondary">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <path d="M16 10a6 6 0 1 1-1.76-4.24M16 4v3.5h-3.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>Redraw Palette</span>
+          </button>
+        </section>
+
+        <section class="control-section">
+          <div class="slider-group">
+            <div class="control-row">
+              <label for="input-density" class="control-label">Density</label>
+              <span id="value-density" class="control-readout">Balanced</span>
+            </div>
+            <div class="stepper-slider">
+              <button type="button" id="btn-density-minus" class="stepper-btn" aria-label="Subtract density">−</button>
+              <input
+                type="range"
+                id="input-density"
+                min="-1"
+                max="1"
+                step="0.1"
+                value="0"
+              />
+              <button type="button" id="btn-density-plus" class="stepper-btn" aria-label="Add density">+</button>
+            </div>
+            <div class="range-hints">
+              <span>Airy</span>
+              <span>Intricate</span>
+            </div>
+          </div>
+
+          <div class="slider-group">
+            <div class="control-row">
+              <label for="input-sharpness" class="control-label">Contour</label>
+              <span id="value-sharpness" class="control-readout">Balanced</span>
+            </div>
+            <div class="stepper-slider">
+              <button type="button" id="btn-sharpness-minus" class="stepper-btn" aria-label="More softness and roundness">−</button>
+              <input
+                type="range"
+                id="input-sharpness"
+                min="-1"
+                max="1"
+                step="0.1"
+                value="0"
+              />
+              <button type="button" id="btn-sharpness-plus" class="stepper-btn" aria-label="More sharpness and pointiness">+</button>
+            </div>
+            <div class="range-hints">
+              <span>Soft / Round</span>
+              <span>Sharp / Pointed</span>
+            </div>
+          </div>
+
+          <div class="slider-group">
+            <div class="control-row">
+              <label for="input-overlap" class="control-label">Overlap</label>
+              <span id="value-overlap" class="control-readout">Subtle</span>
+            </div>
+            <div class="stepper-slider">
+              <button type="button" id="btn-overlap-minus" class="stepper-btn" aria-label="Decrease shape overlap">−</button>
+              <input
+                type="range"
+                id="input-overlap"
+                min="0"
+                max="1"
+                step="0.05"
+                value="0.25"
+              />
+              <button type="button" id="btn-overlap-plus" class="stepper-btn" aria-label="Increase shape overlap">+</button>
+            </div>
+            <div class="range-hints">
+              <span>Crisp</span>
+              <span>Interwoven</span>
+            </div>
+          </div>
+
+          <div class="slider-group">
+            <div class="control-row">
+              <label for="input-line-variation" class="control-label">Line Weight</label>
+              <span id="value-line-variation" class="control-readout">Subtle</span>
+            </div>
+            <div class="stepper-slider">
+              <button type="button" id="btn-line-minus" class="stepper-btn" aria-label="More uniform line weight">−</button>
+              <input
+                type="range"
+                id="input-line-variation"
+                min="0"
+                max="1"
+                step="0.05"
+                value="0.35"
+              />
+              <button type="button" id="btn-line-plus" class="stepper-btn" aria-label="More varied line weight">+</button>
+            </div>
+            <div class="range-hints">
+              <span>Uniform</span>
+              <span>Varied</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="control-section">
+          <fieldset class="control-fieldset">
+            <legend class="control-label">Fill Style <span class="label-note">· outlines always on</span></legend>
+            <div class="segmented-control" role="radiogroup" aria-label="Fill style">
+              <label class="segment-option">
+                <input type="radio" name="fill-mode" value="none" />
+                <span>Outline</span>
+              </label>
+              <label class="segment-option">
+                <input type="radio" name="fill-mode" value="solid" />
+                <span>Solid</span>
+              </label>
+              <label class="segment-option">
+                <input type="radio" name="fill-mode" value="gradient" checked />
+                <span>Gradient</span>
+              </label>
+            </div>
+          </fieldset>
+        </section>
+
+        <section class="control-section">
+          <div class="control-row">
+            <span class="control-label">Color Palette</span>
+            <span id="value-palette-name" class="control-readout">—</span>
+          </div>
+          <div id="palette-grid" class="palette-grid" role="listbox" aria-label="Color palettes"></div>
+        </section>
+
+        <section class="control-section history-section">
+          <div class="control-row">
+            <span class="control-label">Saved Seeds</span>
+            <button type="button" id="btn-clear-history" class="text-action">Clear</button>
+          </div>
+          <ul id="history-list" class="history-list" aria-label="Previously generated seeds"></ul>
+        </section>
+      </aside>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
