@@ -15,19 +15,35 @@ import type {
   ShapePrimitive,
 } from './types.ts'
 
-export interface PatternRenderContext {
+export type StyleRole = 'primary' | 'secondary' | 'outline' | 'accent'
+export type RingPaintStyles = Record<StyleRole, PaintStyle>
+
+type WeightTier = 'bold' | 'medium' | 'fine' | 'hairline'
+
+interface PatternRenderContext {
   ring: RingSpec
   innerR: number
   outerR: number
-  primaryStyle: PaintStyle
-  secondaryStyle: PaintStyle
-  outlineStyle: PaintStyle
-  accentFillStyle: PaintStyle
+  sharpT: number
+  ov: number
+  sym: number
+  style: (role: StyleRole, tier: WeightTier) => PaintStyle
 }
 
-export type PatternBuilder = (ctx: PatternRenderContext) => ShapePrimitive[]
+type PatternBuilder = (ctx: PatternRenderContext) => ShapePrimitive[]
 
-type WeightTier = 'bold' | 'medium' | 'fine' | 'hairline'
+interface PatternDefinition {
+  build: PatternBuilder
+  /** Ring-level stroke weight multiplier when lineVariation = 1. */
+  strokeWeightScale: number
+}
+
+const TIER_SCALE: Record<WeightTier, number> = {
+  bold: 1.48,
+  medium: 1.0,
+  fine: 0.62,
+  hairline: 0.38,
+}
 
 /**
  * Scales stroke thickness according to semantic tier and the user's
@@ -38,13 +54,7 @@ function tieredStyle(
   tier: WeightTier,
   lineVariation: number,
 ): PaintStyle {
-  const targetScale: Record<WeightTier, number> = {
-    bold: 1.48,
-    medium: 1.0,
-    fine: 0.62,
-    hairline: 0.38,
-  }
-  const factor = lerp(1.0, targetScale[tier], clamp(lineVariation, 0, 1))
+  const factor = lerp(1.0, TIER_SCALE[tier], clamp(lineVariation, 0, 1))
   return {
     ...style,
     strokeWidth: Math.max(0.55, style.strokeWidth * factor),
@@ -55,19 +65,14 @@ function tieredStyle(
  * 1. Core Rosette — Central seed medallion combining concentric circles,
  *    overlapping ellipses/vesica petals, or a 6+ point inner star.
  */
-const buildCoreRosette: PatternBuilder = (ctx) => {
-  const { ring, outerR, primaryStyle, secondaryStyle, outlineStyle, accentFillStyle } = ctx
+const buildCoreRosette: PatternBuilder = ({ ring, outerR, sharpT, ov, sym, style }) => {
   const shapes: ShapePrimitive[] = []
-  const sharpT = (ring.sharpness + 1) / 2 // 0 = soft, 1 = sharp
-  const ov = ring.overlap
-  const lv = ring.lineVariation
-  const sym = Math.max(6, ring.symmetry)
 
-  const boldPrimary = tieredStyle(primaryStyle, 'bold', lv)
-  const medSecondary = tieredStyle(secondaryStyle, 'medium', lv)
-  const fineOutline = tieredStyle(outlineStyle, 'fine', lv)
-  const hairlineOutline = tieredStyle(outlineStyle, 'hairline', lv)
-  const boldAccent = tieredStyle(accentFillStyle, 'medium', lv)
+  const boldPrimary = style('primary', 'bold')
+  const medSecondary = style('secondary', 'medium')
+  const fineOutline = style('outline', 'fine')
+  const hairlineOutline = style('outline', 'hairline')
+  const boldAccent = style('accent', 'medium')
 
   // Outer medallion backing circle or star polygon
   if (sharpT > 0.62) {
@@ -158,17 +163,13 @@ const buildCoreRosette: PatternBuilder = (ctx) => {
  * 2. Concentric Divider — Architectural framing bands with optional
  *    nested rings, micro-pearls, or intersecting bead-chains.
  */
-const buildConcentricDivider: PatternBuilder = (ctx) => {
-  const { ring, innerR, outerR, primaryStyle, secondaryStyle, outlineStyle } = ctx
+const buildConcentricDivider: PatternBuilder = ({ ring, innerR, outerR, sharpT, ov, style }) => {
   const shapes: ShapePrimitive[] = []
   const band = outerR - innerR
-  const sharpT = (ring.sharpness + 1) / 2
-  const ov = ring.overlap
-  const lv = ring.lineVariation
 
-  const boldPrimary = tieredStyle(primaryStyle, 'bold', lv)
-  const fineOutline = tieredStyle(outlineStyle, 'fine', lv)
-  const hairlineSecondary = tieredStyle(secondaryStyle, 'hairline', lv)
+  const boldPrimary = style('primary', 'bold')
+  const fineOutline = style('outline', 'fine')
+  const hairlineSecondary = style('secondary', 'hairline')
 
   // Base framing ring (smooth circle when soft, subtle 6+ polygon when very sharp)
   if (sharpT > 0.8 && ring.variant % 2 === 1) {
@@ -244,20 +245,16 @@ const buildConcentricDivider: PatternBuilder = (ctx) => {
  * 3. Bead Ring — Concentric necklaces of tangent or deeply intersecting
  *    circles, double-rimmed pearls, or faceted 6+ sided geometric jewels.
  */
-const buildBeadRing: PatternBuilder = (ctx) => {
-  const { ring, innerR, outerR, primaryStyle, secondaryStyle, outlineStyle, accentFillStyle } = ctx
+const buildBeadRing: PatternBuilder = ({ ring, innerR, outerR, sharpT, ov, style }) => {
   const shapes: ShapePrimitive[] = []
-  const sharpT = (ring.sharpness + 1) / 2
-  const ov = ring.overlap
-  const lv = ring.lineVariation
   const midR = (innerR + outerR) / 2
   const band = outerR - innerR
 
-  const boldPrimary = tieredStyle(primaryStyle, 'bold', lv)
-  const medSecondary = tieredStyle(secondaryStyle, 'medium', lv)
-  const medAccent = tieredStyle(accentFillStyle, 'medium', lv)
-  const fineOutline = tieredStyle(outlineStyle, 'fine', lv)
-  const hairlineAccent = tieredStyle(accentFillStyle, 'hairline', lv)
+  const boldPrimary = style('primary', 'bold')
+  const medSecondary = style('secondary', 'medium')
+  const medAccent = style('accent', 'medium')
+  const fineOutline = style('outline', 'fine')
+  const hairlineAccent = style('accent', 'hairline')
 
   // Backing circle (omit at very high overlap so intersecting rings breathe)
   if (ov < 0.72) {
@@ -343,21 +340,16 @@ const buildBeadRing: PatternBuilder = (ctx) => {
  *    Overlap widens petals into lush intersecting lotus blossoms and adds
  *    counter-phased shadow petals.
  */
-const buildPetalRing: PatternBuilder = (ctx) => {
-  const { ring, innerR, outerR, primaryStyle, secondaryStyle, outlineStyle, accentFillStyle } = ctx
+const buildPetalRing: PatternBuilder = ({ ring, innerR, outerR, sharpT, ov, sym, style }) => {
   const shapes: ShapePrimitive[] = []
-  const sharpT = (ring.sharpness + 1) / 2
-  const ov = ring.overlap
-  const lv = ring.lineVariation
-  const sym = Math.max(6, ring.symmetry)
   const petalLength = Math.max(4, outerR - innerR)
   const angularWidth = (TWO_PI * ((innerR + outerR) * 0.5)) / sym
 
-  const boldPrimary = tieredStyle(primaryStyle, 'bold', lv)
-  const medSecondary = tieredStyle(secondaryStyle, 'medium', lv)
-  const fineOutline = tieredStyle(outlineStyle, 'fine', lv)
-  const hairlineOutline = tieredStyle(outlineStyle, 'hairline', lv)
-  const hairlineAccent = tieredStyle(accentFillStyle, 'hairline', lv)
+  const boldPrimary = style('primary', 'bold')
+  const medSecondary = style('secondary', 'medium')
+  const fineOutline = style('outline', 'fine')
+  const hairlineOutline = style('outline', 'hairline')
+  const hairlineAccent = style('accent', 'hairline')
 
   // Overlap allows petals to widen past adjacent spoke boundaries and intersect cleanly
   const maxWidthByAngle = angularWidth * lerp(0.54, 0.38, sharpT) * lerp(1.0, 1.75, ov)
@@ -427,21 +419,16 @@ const buildPetalRing: PatternBuilder = (ctx) => {
  * 5. Scallop Arch — Semicircular/elliptical domes or pointed ogive arches.
  *    High overlap widens arches so neighbors cross and weave like Gothic tracery.
  */
-const buildScallopArch: PatternBuilder = (ctx) => {
-  const { ring, innerR, outerR, primaryStyle, secondaryStyle, outlineStyle, accentFillStyle } = ctx
+const buildScallopArch: PatternBuilder = ({ ring, innerR, outerR, sharpT, ov, sym, style }) => {
   const shapes: ShapePrimitive[] = []
-  const sharpT = (ring.sharpness + 1) / 2
-  const ov = ring.overlap
-  const lv = ring.lineVariation
-  const sym = Math.max(6, ring.symmetry)
   const band = Math.max(4, outerR - innerR)
   const chordHalf = Math.sin(Math.PI / sym) * innerR
 
-  const boldPrimary = tieredStyle(primaryStyle, 'bold', lv)
-  const medSecondary = tieredStyle(secondaryStyle, 'medium', lv)
-  const fineOutline = tieredStyle(outlineStyle, 'fine', lv)
-  const hairlineOutline = tieredStyle(outlineStyle, 'hairline', lv)
-  const hairlineAccent = tieredStyle(accentFillStyle, 'hairline', lv)
+  const boldPrimary = style('primary', 'bold')
+  const medSecondary = style('secondary', 'medium')
+  const fineOutline = style('outline', 'fine')
+  const hairlineOutline = style('outline', 'hairline')
+  const hairlineAccent = style('accent', 'hairline')
 
   forEachSymmetryAxis(sym, ring.phaseOffset, (angle) => {
     if (sharpT > 0.45) {
@@ -536,19 +523,14 @@ const buildScallopArch: PatternBuilder = (ctx) => {
  * 6. Polygon Lattice — Regular and star polygons (strictly 6+ sides),
  *    with counter-rotated sacred geometry layers and intersecting star overlays.
  */
-const buildPolygonLattice: PatternBuilder = (ctx) => {
-  const { ring, innerR, outerR, primaryStyle, secondaryStyle, outlineStyle, accentFillStyle } = ctx
+const buildPolygonLattice: PatternBuilder = ({ ring, innerR, outerR, sharpT, ov, sym, style }) => {
   const shapes: ShapePrimitive[] = []
-  const sharpT = (ring.sharpness + 1) / 2
-  const ov = ring.overlap
-  const lv = ring.lineVariation
-  const sym = Math.max(6, ring.symmetry)
   const halfStep = Math.PI / sym
 
-  const boldPrimary = tieredStyle(primaryStyle, 'bold', lv)
-  const medSecondary = tieredStyle(secondaryStyle, 'medium', lv)
-  const fineOutline = tieredStyle(outlineStyle, 'fine', lv)
-  const hairlineAccent = tieredStyle(accentFillStyle, 'hairline', lv)
+  const boldPrimary = style('primary', 'bold')
+  const medSecondary = style('secondary', 'medium')
+  const fineOutline = style('outline', 'fine')
+  const hairlineAccent = style('accent', 'hairline')
 
   // Star inner radius digs deeper into the inner rings when overlap is high
   const starInnerRatio = lerp(0.96, 0.62, sharpT) * lerp(1.0, 0.84, ov)
@@ -626,19 +608,14 @@ const buildPolygonLattice: PatternBuilder = (ctx) => {
  * 7. Ellipse Fan — Overlapping radially rotated ellipses creating
  *    guilloché / spirograph woven geometry.
  */
-const buildEllipseFan: PatternBuilder = (ctx) => {
-  const { ring, innerR, outerR, primaryStyle, secondaryStyle, outlineStyle } = ctx
+const buildEllipseFan: PatternBuilder = ({ ring, innerR, outerR, sharpT, ov, sym, style }) => {
   const shapes: ShapePrimitive[] = []
-  const sharpT = (ring.sharpness + 1) / 2
-  const ov = ring.overlap
-  const lv = ring.lineVariation
-  const sym = Math.max(6, ring.symmetry)
   const midR = (innerR + outerR) / 2
   const band = Math.max(4, outerR - innerR)
 
-  const boldPrimary = tieredStyle(primaryStyle, 'bold', lv)
-  const medSecondary = tieredStyle(secondaryStyle, 'medium', lv)
-  const fineOutline = tieredStyle(outlineStyle, 'fine', lv)
+  const boldPrimary = style('primary', 'bold')
+  const medSecondary = style('secondary', 'medium')
+  const fineOutline = style('outline', 'fine')
 
   // Backing circle (hidden at high overlap so guilloché weave stays airy and crisp)
   if (ov < 0.65) {
@@ -691,21 +668,16 @@ const buildEllipseFan: PatternBuilder = (ctx) => {
  * 8. Outer Crown — Signature perimeter finial combining pointed lotus crowns,
  *    star polygons, or scalloped arc halos with floating pearl tips.
  */
-const buildOuterCrown: PatternBuilder = (ctx) => {
-  const { ring, innerR, outerR, primaryStyle, secondaryStyle, outlineStyle, accentFillStyle } = ctx
+const buildOuterCrown: PatternBuilder = ({ ring, innerR, outerR, sharpT, ov, sym, style }) => {
   const shapes: ShapePrimitive[] = []
-  const sharpT = (ring.sharpness + 1) / 2
-  const ov = ring.overlap
-  const lv = ring.lineVariation
-  const sym = Math.max(6, ring.symmetry)
   const band = Math.max(4, outerR - innerR)
   const halfStep = Math.PI / sym
 
-  const boldPrimary = tieredStyle(primaryStyle, 'bold', lv)
-  const medSecondary = tieredStyle(secondaryStyle, 'medium', lv)
-  const fineOutline = tieredStyle(outlineStyle, 'fine', lv)
-  const hairlineOutline = tieredStyle(outlineStyle, 'hairline', lv)
-  const medAccent = tieredStyle(accentFillStyle, 'fine', lv)
+  const boldPrimary = style('primary', 'bold')
+  const medSecondary = style('secondary', 'medium')
+  const fineOutline = style('outline', 'fine')
+  const hairlineOutline = style('outline', 'hairline')
+  const medAccent = style('accent', 'fine')
 
   // Background halo star when sharp or high overlap
   if (sharpT > 0.32 || ov > 0.4) {
@@ -791,13 +763,35 @@ const buildOuterCrown: PatternBuilder = (ctx) => {
   return shapes
 }
 
-export const PATTERN_REGISTRY: Record<PatternKind, PatternBuilder> = {
-  'core-rosette': buildCoreRosette,
-  'concentric-divider': buildConcentricDivider,
-  'bead-ring': buildBeadRing,
-  'petal-ring': buildPetalRing,
-  'scallop-arch': buildScallopArch,
-  'polygon-lattice': buildPolygonLattice,
-  'ellipse-fan': buildEllipseFan,
-  'outer-crown': buildOuterCrown,
+const PATTERN_REGISTRY: Record<PatternKind, PatternDefinition> = {
+  'core-rosette': { build: buildCoreRosette, strokeWeightScale: 1.38 },
+  'concentric-divider': { build: buildConcentricDivider, strokeWeightScale: 0.82 },
+  'bead-ring': { build: buildBeadRing, strokeWeightScale: 0.78 },
+  'petal-ring': { build: buildPetalRing, strokeWeightScale: 1.18 },
+  'scallop-arch': { build: buildScallopArch, strokeWeightScale: 0.78 },
+  'polygon-lattice': { build: buildPolygonLattice, strokeWeightScale: 1.18 },
+  'ellipse-fan': { build: buildEllipseFan, strokeWeightScale: 0.78 },
+  'outer-crown': { build: buildOuterCrown, strokeWeightScale: 1.38 },
+}
+
+export function getPatternStrokeWeightScale(kind: PatternKind): number {
+  return PATTERN_REGISTRY[kind].strokeWeightScale
+}
+
+export function buildPatternShapes(
+  ring: RingSpec,
+  innerR: number,
+  outerR: number,
+  styles: RingPaintStyles,
+): ShapePrimitive[] {
+  const definition = PATTERN_REGISTRY[ring.kind]
+  return definition.build({
+    ring,
+    innerR,
+    outerR,
+    sharpT: (ring.sharpness + 1) / 2,
+    ov: ring.overlap,
+    sym: Math.max(6, ring.symmetry),
+    style: (role, tier) => tieredStyle(styles[role], tier, ring.lineVariation),
+  })
 }

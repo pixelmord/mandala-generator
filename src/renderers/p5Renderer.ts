@@ -3,14 +3,69 @@ import type {
   GradientDef,
   MandalaScene,
   PaintStyle,
+  Point2D,
   ShapePrimitive,
 } from '../core/types.ts'
 
+export interface CanvasGradientLike {
+  addColorStop(offset: number, color: string): void
+}
+
+export interface Canvas2DContextLike {
+  fillStyle: string | CanvasGradientLike | CanvasPattern
+  strokeStyle: string | CanvasGradientLike | CanvasPattern
+  lineWidth: number
+  lineJoin: CanvasLineJoin
+  lineCap: CanvasLineCap
+  globalAlpha: number
+  save(): void
+  restore(): void
+  translate(x: number, y: number): void
+  fillRect(x: number, y: number, w: number, h: number): void
+  beginPath(): void
+  closePath(): void
+  moveTo(x: number, y: number): void
+  lineTo(x: number, y: number): void
+  arc(
+    x: number,
+    y: number,
+    radius: number,
+    startAngle: number,
+    endAngle: number,
+    counterclockwise?: boolean,
+  ): void
+  ellipse(
+    x: number,
+    y: number,
+    radiusX: number,
+    radiusY: number,
+    rotation: number,
+    startAngle: number,
+    endAngle: number,
+  ): void
+  fill(): void
+  stroke(): void
+  createRadialGradient(
+    x0: number,
+    y0: number,
+    r0: number,
+    x1: number,
+    y1: number,
+    r1: number,
+  ): CanvasGradientLike
+  createLinearGradient(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): CanvasGradientLike
+}
+
 function buildCanvasGradients(
-  ctx: CanvasRenderingContext2D,
+  ctx: Canvas2DContextLike,
   gradients: readonly GradientDef[],
-): Map<string, CanvasGradient> {
-  const map = new Map<string, CanvasGradient>()
+): Map<string, CanvasGradientLike> {
+  const map = new Map<string, CanvasGradientLike>()
   for (const def of gradients) {
     const grad =
       def.kind === 'radial'
@@ -26,16 +81,23 @@ function buildCanvasGradients(
 }
 
 function applyPaint(
-  ctx: CanvasRenderingContext2D,
+  ctx: Canvas2DContextLike,
   style: PaintStyle,
-  gradients: Map<string, CanvasGradient>,
+  gradients: Map<string, CanvasGradientLike>,
 ): void {
-  if (style.fill !== null) {
-    if (style.gradientId && gradients.has(style.gradientId)) {
-      ctx.fillStyle = gradients.get(style.gradientId)!
-    } else {
-      ctx.fillStyle = style.fill
+  let hasFill = false
+  if (style.fill.kind === 'solid') {
+    ctx.fillStyle = style.fill.color
+    hasFill = true
+  } else if (style.fill.kind === 'gradient') {
+    const gradient = gradients.get(style.fill.id)
+    if (gradient) {
+      ctx.fillStyle = gradient
+      hasFill = true
     }
+  }
+
+  if (hasFill) {
     if (style.fillOpacity !== undefined && style.fillOpacity < 1) {
       ctx.save()
       ctx.globalAlpha = style.fillOpacity
@@ -52,10 +114,45 @@ function applyPaint(
   ctx.stroke()
 }
 
+function computeArcPetalCenters(base: Point2D, tip: Point2D, arcRadius: number) {
+  const dx = tip.x - base.x
+  const dy = tip.y - base.y
+  const chord = Math.hypot(dx, dy)
+  const halfChord = chord / 2
+  const r = Math.max(arcRadius, halfChord)
+  const centerOffset = Math.sqrt(Math.max(0, r * r - halfChord * halfChord))
+
+  const midX = (base.x + tip.x) / 2
+  const midY = (base.y + tip.y) / 2
+  const ux = chord > 0 ? dx / chord : 1
+  const uy = chord > 0 ? dy / chord : 0
+  const perpX = -uy
+  const perpY = ux
+
+  const leftCenter: Point2D = {
+    x: midX - perpX * centerOffset,
+    y: midY - perpY * centerOffset,
+  }
+  const rightCenter: Point2D = {
+    x: midX + perpX * centerOffset,
+    y: midY + perpY * centerOffset,
+  }
+
+  return {
+    r,
+    leftCenter,
+    leftStartAngle: Math.atan2(base.y - leftCenter.y, base.x - leftCenter.x),
+    leftEndAngle: Math.atan2(tip.y - leftCenter.y, tip.x - leftCenter.x),
+    rightCenter,
+    rightStartAngle: Math.atan2(tip.y - rightCenter.y, tip.x - rightCenter.x),
+    rightEndAngle: Math.atan2(base.y - rightCenter.y, base.x - rightCenter.x),
+  }
+}
+
 function drawShape(
-  ctx: CanvasRenderingContext2D,
+  ctx: Canvas2DContextLike,
   shape: ShapePrimitive,
-  gradients: Map<string, CanvasGradient>,
+  gradients: Map<string, CanvasGradientLike>,
 ): void {
   ctx.beginPath()
 
@@ -105,21 +202,22 @@ function drawShape(
     }
 
     case 'arc-petal': {
+      const arcs = computeArcPetalCenters(shape.base, shape.tip, shape.arcRadius)
       ctx.moveTo(shape.base.x, shape.base.y)
       ctx.arc(
-        shape.leftCenter.x,
-        shape.leftCenter.y,
-        shape.arcRadius,
-        shape.leftStartAngle,
-        shape.leftEndAngle,
+        arcs.leftCenter.x,
+        arcs.leftCenter.y,
+        arcs.r,
+        arcs.leftStartAngle,
+        arcs.leftEndAngle,
         true,
       )
       ctx.arc(
-        shape.rightCenter.x,
-        shape.rightCenter.y,
-        shape.arcRadius,
-        shape.rightStartAngle,
-        shape.rightEndAngle,
+        arcs.rightCenter.x,
+        arcs.rightCenter.y,
+        arcs.r,
+        arcs.rightStartAngle,
+        arcs.rightEndAngle,
         true,
       )
       ctx.closePath()
@@ -131,14 +229,19 @@ function drawShape(
 }
 
 /**
- * Renders a MandalaScene onto a p5.js 2D canvas.
+ * Renders a MandalaScene onto any 2D canvas context.
  */
-export function renderSceneToP5(p: p5, scene: MandalaScene): void {
-  p.background(scene.background)
-
-  const ctx = p.drawingContext as CanvasRenderingContext2D
+export function renderSceneToCanvas2D(
+  ctx: Canvas2DContextLike,
+  width: number,
+  height: number,
+  scene: MandalaScene,
+): void {
   ctx.save()
-  ctx.translate(p.width / 2, p.height / 2)
+  ctx.fillStyle = scene.background
+  ctx.fillRect(0, 0, width, height)
+
+  ctx.translate(width / 2, height / 2)
   ctx.lineJoin = 'round'
   ctx.lineCap = 'round'
 
@@ -151,4 +254,12 @@ export function renderSceneToP5(p: p5, scene: MandalaScene): void {
   }
 
   ctx.restore()
+}
+
+/**
+ * Renders a MandalaScene onto a p5.js 2D canvas.
+ */
+export function renderSceneToP5(p: p5, scene: MandalaScene): void {
+  const ctx = p.drawingContext as CanvasRenderingContext2D
+  renderSceneToCanvas2D(ctx, p.width, p.height, scene)
 }

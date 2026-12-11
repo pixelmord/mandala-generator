@@ -1,16 +1,9 @@
 import './style.css'
 import p5 from 'p5'
-import { buildMandalaScene, createMandalaSpec } from './core/generator.ts'
-import { DEFAULT_PALETTE_ID, getNextPaletteId } from './core/palettes.ts'
-import { generateRandomSeed } from './core/rng.ts'
-import type { MandalaParams, MandalaScene, SavedMandalaEntry } from './core/types.ts'
+import type { MandalaScene } from './core/types.ts'
 import { renderSceneToP5 } from './renderers/p5Renderer.ts'
-import { downloadMandalaSvg } from './renderers/svgRenderer.ts'
-import {
-  clearSeedHistory,
-  loadSeedHistory,
-  recordSeedInHistory,
-} from './storage/history.ts'
+import { createSeedHistoryStore, type StorageLike } from './storage/history.ts'
+import { createStudioSession } from './studioSession.ts'
 import { StudioControls } from './ui/controls.ts'
 
 function computeCanvasSize(): number {
@@ -24,78 +17,71 @@ function computeCanvasSize(): number {
   return Math.floor(Math.min(window.innerWidth - 40, window.innerHeight - 120, 720))
 }
 
-function getInitialParams(history: SavedMandalaEntry[]): MandalaParams {
-  if (history.length > 0) {
-    return { ...history[0].params }
-  }
-  return {
-    seed: generateRandomSeed(),
-    paletteId: DEFAULT_PALETTE_ID,
-    density: 0,
-    sharpness: 0,
-    overlap: 0.25,
-    lineVariation: 0.35,
-    fillMode: 'gradient',
+function getBrowserStorage(): StorageLike | null {
+  try {
+    return window.localStorage
+  } catch {
+    return null
   }
 }
 
-let history = loadSeedHistory()
-let params: MandalaParams = getInitialParams(history)
-history = recordSeedInHistory(params)
+function downloadSvgFile(filename: string, svgMarkup: string): void {
+  const blob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+const historyStore = createSeedHistoryStore(getBrowserStorage())
+const session = createStudioSession({ historyStore })
 
 let p5Instance: p5 | null = null
 let currentScene: MandalaScene | null = null
 
 const controls = new StudioControls({
   onNewMandala: () => {
-    params = {
-      ...params,
-      seed: generateRandomSeed(),
-    }
-    history = recordSeedInHistory(params)
+    session.newMandala()
     rebuildAndRender()
   },
 
   onCyclePalette: () => {
-    params = {
-      ...params,
-      paletteId: getNextPaletteId(params.paletteId),
-    }
-    history = recordSeedInHistory(params)
+    session.cyclePalette()
     rebuildAndRender()
   },
 
   onChangeParams: (patch) => {
-    params = {
-      ...params,
-      ...patch,
-    }
-    history = recordSeedInHistory(params)
+    session.updateParams(patch)
     rebuildAndRender()
   },
 
   onSelectHistory: (entry) => {
-    params = { ...entry.params }
+    session.selectHistory(entry)
     rebuildAndRender()
   },
 
   onClearHistory: () => {
-    history = clearSeedHistory()
+    session.clearHistory()
     rebuildAndRender()
   },
 
   onExportSvg: () => {
-    const spec = createMandalaSpec(params)
-    const exportScene = buildMandalaScene(spec, 500)
-    downloadMandalaSvg(exportScene)
+    const { filename, svg } = session.exportSvg()
+    downloadSvgFile(filename, svg)
   },
 })
 
 function rebuildAndRender(): void {
-  const spec = createMandalaSpec(params)
+  const { params, spec, history } = session.getState()
   const canvasSize = p5Instance ? Math.min(p5Instance.width, p5Instance.height) : computeCanvasSize()
   const radius = canvasSize * 0.455
-  currentScene = buildMandalaScene(spec, radius)
+  currentScene = session.buildScene(radius)
 
   controls.syncState(params, spec, history)
 

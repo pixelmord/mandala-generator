@@ -33,6 +33,8 @@ export interface ColorPalette {
   colors: readonly string[]
   /** Whether the canvas backdrop is dark (used to tune UI framing). */
   isDark: boolean
+  /** Whether outline-only mode tints strokes across palette colors instead of using `stroke`. */
+  tintOutlineInOutlineMode: boolean
 }
 
 export type PatternKind =
@@ -85,8 +87,6 @@ export interface MandalaSpec {
   fillMode: FillMode
   /** Base rotational symmetry order (6, 8, 10, 12, 16, 18, 20, 24, 28, or 32). */
   symmetry: number
-  /** Reflectional mirror symmetry across each radial axis. */
-  mirrorAxes: boolean
   density: number
   sharpness: number
   overlap: number
@@ -125,11 +125,14 @@ export interface LinearGradientDef {
 
 export type GradientDef = RadialGradientDef | LinearGradientDef
 
+export type FillPaint =
+  | { kind: 'none' }
+  | { kind: 'solid'; color: string }
+  | { kind: 'gradient'; id: string }
+
 export interface PaintStyle {
-  /** Solid hex/CSS color, `url(#gradientId)`, or `null` for no fill. */
-  fill: string | null
-  /** Gradient id when fill uses a defined gradient. */
-  gradientId?: string
+  /** Renderer-agnostic fill definition. */
+  fill: FillPaint
   /** Outline stroke color (always present). */
   stroke: string
   /** Outline stroke width in scene coordinates. */
@@ -182,7 +185,7 @@ export interface PolygonPrimitive {
 }
 
 /**
- * Symmetric geometric petal/ogive constructed from two circular arcs
+ * Symmetric geometric petal/ogive constructed from two convex minor circular arcs
  * meeting at `base` and `tip`.
  */
 export interface ArcPetalPrimitive {
@@ -191,16 +194,6 @@ export interface ArcPetalPrimitive {
   tip: Point2D
   /** Circular arc radius for each side of the petal. */
   arcRadius: number
-  /** Large-arc flag for SVG arc command (always false for convex petals). */
-  largeArc: boolean
-  /** Left arc circle center (for p5 rendering without path-parsing). */
-  leftCenter: Point2D
-  leftStartAngle: number
-  leftEndAngle: number
-  /** Right arc circle center. */
-  rightCenter: Point2D
-  rightStartAngle: number
-  rightEndAngle: number
   style: PaintStyle
 }
 

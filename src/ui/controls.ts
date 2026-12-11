@@ -1,5 +1,5 @@
-import { clamp } from '../core/geometry.ts'
 import { getPaletteById, PALETTES } from '../core/palettes.ts'
+import { type NumericParamKey, stepParam } from '../core/params.ts'
 import type {
   FillMode,
   MandalaParams,
@@ -139,59 +139,43 @@ export class StudioControls {
     }
   }
 
+  private bindRangeControl(
+    key: NumericParamKey,
+    input: HTMLInputElement,
+    btnMinus: HTMLButtonElement,
+    btnPlus: HTMLButtonElement,
+  ): void {
+    input.addEventListener('input', () => {
+      this.callbacks.onChangeParams({ [key]: Number(input.value) })
+    })
+    btnMinus.addEventListener('click', () => {
+      this.callbacks.onChangeParams({ [key]: stepParam(key, Number(input.value), -1) })
+    })
+    btnPlus.addEventListener('click', () => {
+      this.callbacks.onChangeParams({ [key]: stepParam(key, Number(input.value), 1) })
+    })
+  }
+
   private bindEvents(): void {
     this.btnNew.addEventListener('click', () => this.callbacks.onNewMandala())
     this.btnCyclePalette.addEventListener('click', () => this.callbacks.onCyclePalette())
     this.btnExportSvg.addEventListener('click', () => this.callbacks.onExportSvg())
     this.btnClearHistory.addEventListener('click', () => this.callbacks.onClearHistory())
 
-    this.inputDensity.addEventListener('input', () => {
-      this.callbacks.onChangeParams({ density: Number(this.inputDensity.value) })
-    })
-    this.btnDensityMinus.addEventListener('click', () => {
-      const next = clamp(Number((Number(this.inputDensity.value) - 0.2).toFixed(2)), -1, 1)
-      this.callbacks.onChangeParams({ density: next })
-    })
-    this.btnDensityPlus.addEventListener('click', () => {
-      const next = clamp(Number((Number(this.inputDensity.value) + 0.2).toFixed(2)), -1, 1)
-      this.callbacks.onChangeParams({ density: next })
-    })
-
-    this.inputSharpness.addEventListener('input', () => {
-      this.callbacks.onChangeParams({ sharpness: Number(this.inputSharpness.value) })
-    })
-    this.btnSharpnessMinus.addEventListener('click', () => {
-      const next = clamp(Number((Number(this.inputSharpness.value) - 0.2).toFixed(2)), -1, 1)
-      this.callbacks.onChangeParams({ sharpness: next })
-    })
-    this.btnSharpnessPlus.addEventListener('click', () => {
-      const next = clamp(Number((Number(this.inputSharpness.value) + 0.2).toFixed(2)), -1, 1)
-      this.callbacks.onChangeParams({ sharpness: next })
-    })
-
-    this.inputOverlap.addEventListener('input', () => {
-      this.callbacks.onChangeParams({ overlap: Number(this.inputOverlap.value) })
-    })
-    this.btnOverlapMinus.addEventListener('click', () => {
-      const next = clamp(Number((Number(this.inputOverlap.value) - 0.15).toFixed(2)), 0, 1)
-      this.callbacks.onChangeParams({ overlap: next })
-    })
-    this.btnOverlapPlus.addEventListener('click', () => {
-      const next = clamp(Number((Number(this.inputOverlap.value) + 0.15).toFixed(2)), 0, 1)
-      this.callbacks.onChangeParams({ overlap: next })
-    })
-
-    this.inputLineVariation.addEventListener('input', () => {
-      this.callbacks.onChangeParams({ lineVariation: Number(this.inputLineVariation.value) })
-    })
-    this.btnLineMinus.addEventListener('click', () => {
-      const next = clamp(Number((Number(this.inputLineVariation.value) - 0.15).toFixed(2)), 0, 1)
-      this.callbacks.onChangeParams({ lineVariation: next })
-    })
-    this.btnLinePlus.addEventListener('click', () => {
-      const next = clamp(Number((Number(this.inputLineVariation.value) + 0.15).toFixed(2)), 0, 1)
-      this.callbacks.onChangeParams({ lineVariation: next })
-    })
+    this.bindRangeControl('density', this.inputDensity, this.btnDensityMinus, this.btnDensityPlus)
+    this.bindRangeControl(
+      'sharpness',
+      this.inputSharpness,
+      this.btnSharpnessMinus,
+      this.btnSharpnessPlus,
+    )
+    this.bindRangeControl('overlap', this.inputOverlap, this.btnOverlapMinus, this.btnOverlapPlus)
+    this.bindRangeControl(
+      'lineVariation',
+      this.inputLineVariation,
+      this.btnLineMinus,
+      this.btnLinePlus,
+    )
 
     for (const radio of this.fillRadios) {
       radio.addEventListener('change', () => {
@@ -220,7 +204,11 @@ export class StudioControls {
     })
   }
 
-  syncState(params: MandalaParams, spec: MandalaSpec, history: SavedMandalaEntry[]): void {
+  syncState(
+    params: MandalaParams,
+    spec: MandalaSpec,
+    history: readonly SavedMandalaEntry[],
+  ): void {
     const palette = getPaletteById(params.paletteId)
 
     this.metaSeed.textContent = params.seed
@@ -252,7 +240,7 @@ export class StudioControls {
     this.renderHistory(history, params.seed)
   }
 
-  private renderHistory(history: SavedMandalaEntry[], activeSeed: string): void {
+  private renderHistory(history: readonly SavedMandalaEntry[], activeSeed: string): void {
     this.historyList.innerHTML = ''
     this.btnClearHistory.disabled = history.length === 0
 

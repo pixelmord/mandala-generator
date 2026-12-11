@@ -108,44 +108,15 @@ export function createArcPetal(
   const sagitta = clamp(halfWidth, length * 0.06, length * 0.485)
   const halfChord = length / 2
   const arcRadius = (halfChord * halfChord + sagitta * sagitta) / (2 * sagitta)
-  const centerOffset = arcRadius - sagitta
 
   const base = polarToCartesian(innerR, angle)
   const tip = polarToCartesian(outerR, angle)
-  const mid = polarToCartesian((innerR + outerR) / 2, angle)
-
-  // Unit perpendicular vector rotated +90deg from radial axis
-  const perpX = -Math.sin(angle)
-  const perpY = Math.cos(angle)
-
-  // Left arc bulges in +perp direction, so its center is at mid - centerOffset * perp
-  const leftCenter: Point2D = {
-    x: mid.x - perpX * centerOffset,
-    y: mid.y - perpY * centerOffset,
-  }
-  const leftStartAngle = Math.atan2(base.y - leftCenter.y, base.x - leftCenter.x)
-  const leftEndAngle = Math.atan2(tip.y - leftCenter.y, tip.x - leftCenter.x)
-
-  // Right arc bulges in -perp direction, so its center is at mid + centerOffset * perp
-  const rightCenter: Point2D = {
-    x: mid.x + perpX * centerOffset,
-    y: mid.y + perpY * centerOffset,
-  }
-  const rightStartAngle = Math.atan2(tip.y - rightCenter.y, tip.x - rightCenter.x)
-  const rightEndAngle = Math.atan2(base.y - rightCenter.y, base.x - rightCenter.x)
 
   return {
     type: 'arc-petal',
     base,
     tip,
     arcRadius,
-    largeArc: false,
-    leftCenter,
-    leftStartAngle,
-    leftEndAngle,
-    rightCenter,
-    rightStartAngle,
-    rightEndAngle,
     style,
   }
 }

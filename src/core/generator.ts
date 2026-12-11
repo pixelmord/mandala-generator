@@ -5,7 +5,8 @@ import {
   getRingStrokeColor,
   mixHex,
 } from './palettes.ts'
-import { PATTERN_REGISTRY } from './patterns.ts'
+import { normalizeMandalaParams } from './params.ts'
+import { buildPatternShapes, getPatternStrokeWeightScale } from './patterns.ts'
 import { SeededRng } from './rng.ts'
 import type {
   GradientDef,
@@ -35,11 +36,10 @@ const MIDDLE_PATTERNS: readonly PatternKind[] = [
  * scrambling its identity.
  */
 export function createMandalaSpec(params: MandalaParams): MandalaSpec {
-  const rng = new SeededRng(params.seed)
-  const density = clamp(params.density, -1, 1)
-  const sharpness = clamp(params.sharpness, -1, 1)
-  const overlap = clamp(params.overlap, 0, 1)
-  const lineVariation = clamp(params.lineVariation, 0, 1)
+  const normalized = normalizeMandalaParams(params)
+  const palette = getPaletteById(normalized.paletteId)
+  const rng = new SeededRng(normalized.seed)
+  const { density, sharpness, overlap, lineVariation } = normalized
 
   const densityNorm = (density + 1) / 2 // [0, 1]
   const baseSymIndex = rng.int(1, 5) // favors 10..20 at neutral density
@@ -144,20 +144,14 @@ export function createMandalaSpec(params: MandalaParams): MandalaSpec {
     }
 
     const colorProgress = ringPlans.length > 1 ? i / (ringPlans.length - 1) : 0
-    const colorIndex = Math.floor(colorProgress * 4.99)
+    const colorIndex = Math.min(
+      palette.colors.length - 1,
+      Math.floor(colorProgress * palette.colors.length),
+    )
     const secondaryColorIndex = colorIndex + (ringRng.chance(0.5) ? 1 : 2)
 
     // Ring-level stroke weight hierarchy scales smoothly from uniform (1.0) to varied
-    let variedRingScale = 1.0
-    if (plan.kind === 'outer-crown' || plan.kind === 'core-rosette') {
-      variedRingScale = 1.38
-    } else if (plan.kind === 'polygon-lattice' || plan.kind === 'petal-ring') {
-      variedRingScale = 1.18
-    } else if (plan.kind === 'concentric-divider') {
-      variedRingScale = 0.82
-    } else {
-      variedRingScale = 0.78
-    }
+    const variedRingScale = getPatternStrokeWeightScale(plan.kind)
     const strokeWeightScale = lerp(1.0, variedRingScale, lineVariation)
 
     rings.push({
@@ -180,11 +174,10 @@ export function createMandalaSpec(params: MandalaParams): MandalaSpec {
 
   return {
     version: 1,
-    seed: params.seed,
-    paletteId: params.paletteId,
-    fillMode: params.fillMode,
+    seed: normalized.seed,
+    paletteId: normalized.paletteId,
+    fillMode: normalized.fillMode,
     symmetry,
-    mirrorAxes: true,
     density,
     sharpness,
     overlap,
@@ -230,13 +223,13 @@ export function buildMandalaScene(spec: MandalaSpec, radius: number): MandalaSce
     let accentFillStyle: PaintStyle
 
     if (spec.fillMode === 'none') {
-      primaryStyle = { fill: null, stroke: strokeColor, strokeWidth }
-      secondaryStyle = { fill: null, stroke: strokeColor, strokeWidth }
-      accentFillStyle = { fill: null, stroke: strokeColor, strokeWidth }
+      primaryStyle = { fill: { kind: 'none' }, stroke: strokeColor, strokeWidth }
+      secondaryStyle = { fill: { kind: 'none' }, stroke: strokeColor, strokeWidth }
+      accentFillStyle = { fill: { kind: 'none' }, stroke: strokeColor, strokeWidth }
     } else if (spec.fillMode === 'solid') {
-      primaryStyle = { fill: primaryHex, stroke: strokeColor, strokeWidth }
-      secondaryStyle = { fill: secondaryHex, stroke: strokeColor, strokeWidth }
-      accentFillStyle = { fill: accentHex, stroke: strokeColor, strokeWidth }
+      primaryStyle = { fill: { kind: 'solid', color: primaryHex }, stroke: strokeColor, strokeWidth }
+      secondaryStyle = { fill: { kind: 'solid', color: secondaryHex }, stroke: strokeColor, strokeWidth }
+      accentFillStyle = { fill: { kind: 'solid', color: accentHex }, stroke: strokeColor, strokeWidth }
     } else {
       // Gradient fill mode: per-ring radial gradients radiating smoothly across the band
       const primaryGradId = `grad-p-${i}`
@@ -270,39 +263,33 @@ export function buildMandalaScene(spec: MandalaSpec, radius: number): MandalaSce
       })
 
       primaryStyle = {
-        fill: `url(#${primaryGradId})`,
-        gradientId: primaryGradId,
+        fill: { kind: 'gradient', id: primaryGradId },
         stroke: strokeColor,
         strokeWidth,
       }
       secondaryStyle = {
-        fill: `url(#${secondaryGradId})`,
-        gradientId: secondaryGradId,
+        fill: { kind: 'gradient', id: secondaryGradId },
         stroke: strokeColor,
         strokeWidth,
       }
       accentFillStyle = {
-        fill: accentHex,
+        fill: { kind: 'solid', color: accentHex },
         stroke: strokeColor,
         strokeWidth,
       }
     }
 
     const outlineStyle: PaintStyle = {
-      fill: null,
+      fill: { kind: 'none' },
       stroke: strokeColor,
       strokeWidth,
     }
 
-    const builder = PATTERN_REGISTRY[ring.kind]
-    const shapes = builder({
-      ring,
-      innerR,
-      outerR,
-      primaryStyle,
-      secondaryStyle,
-      outlineStyle,
-      accentFillStyle,
+    const shapes = buildPatternShapes(ring, innerR, outerR, {
+      primary: primaryStyle,
+      secondary: secondaryStyle,
+      outline: outlineStyle,
+      accent: accentFillStyle,
     })
 
     layers.push({

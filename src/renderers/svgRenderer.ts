@@ -17,8 +17,19 @@ function escapeAttr(value: string): string {
     .replaceAll('>', '&gt;')
 }
 
+function formatFill(fill: PaintStyle['fill']): string {
+  switch (fill.kind) {
+    case 'none':
+      return 'none'
+    case 'solid':
+      return fill.color
+    case 'gradient':
+      return `url(#${fill.id})`
+  }
+}
+
 function styleAttrs(style: PaintStyle): string {
-  const fill = style.fill === null ? 'none' : style.fill
+  const fill = formatFill(style.fill)
   const parts = [
     `fill="${escapeAttr(fill)}"`,
     `stroke="${escapeAttr(style.stroke)}"`,
@@ -26,7 +37,7 @@ function styleAttrs(style: PaintStyle): string {
     `stroke-linejoin="round"`,
     `stroke-linecap="round"`,
   ]
-  if (style.fill !== null && style.fillOpacity !== undefined && style.fillOpacity < 1) {
+  if (style.fill.kind !== 'none' && style.fillOpacity !== undefined && style.fillOpacity < 1) {
     parts.push(`fill-opacity="${fmt(style.fillOpacity)}"`)
   }
   return parts.join(' ')
@@ -103,11 +114,10 @@ function renderShapeToSvg(shape: ShapePrimitive): string {
 
     case 'arc-petal': {
       const r = fmt(shape.arcRadius)
-      const la = shape.largeArc ? 1 : 0
       const d = [
         `M ${fmt(shape.base.x)} ${fmt(shape.base.y)}`,
-        `A ${r} ${r} 0 ${la} 0 ${fmt(shape.tip.x)} ${fmt(shape.tip.y)}`,
-        `A ${r} ${r} 0 ${la} 0 ${fmt(shape.base.x)} ${fmt(shape.base.y)}`,
+        `A ${r} ${r} 0 0 0 ${fmt(shape.tip.x)} ${fmt(shape.tip.y)}`,
+        `A ${r} ${r} 0 0 0 ${fmt(shape.base.x)} ${fmt(shape.base.y)}`,
         'Z',
       ].join(' ')
       return `    <path d="${d}" ${attrs} />`
@@ -147,22 +157,4 @@ export function renderSceneToSvgString(scene: MandalaScene, size = 1000): string
     `</svg>`,
     '',
   ].join('\n')
-}
-
-/**
- * Triggers a browser download of the rendered SVG file.
- */
-export function downloadMandalaSvg(scene: MandalaScene): void {
-  const svgMarkup = renderSceneToSvgString(scene, 1200)
-  const blob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `mandala-${scene.spec.seed.toLowerCase()}.svg`
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

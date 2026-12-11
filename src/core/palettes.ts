@@ -13,6 +13,7 @@ export const PALETTES: readonly ColorPalette[] = [
     stroke: '#1c4252',
     colors: ['#f0b429', '#c9d152', '#5cc6a7', '#2b95a8', '#1f5f7a'],
     isDark: false,
+    tintOutlineInOutlineMode: true,
   },
   {
     id: 'lotus-sunset',
@@ -22,6 +23,7 @@ export const PALETTES: readonly ColorPalette[] = [
     stroke: '#352242',
     colors: ['#f06292', '#d46a9e', '#9c6fa8', '#6088b5', '#2ea4b8'],
     isDark: false,
+    tintOutlineInOutlineMode: true,
   },
   {
     id: 'gilded-obsidian',
@@ -31,6 +33,7 @@ export const PALETTES: readonly ColorPalette[] = [
     stroke: '#f0cc5b',
     colors: ['#4a3810', '#694e14', '#8c691b', '#b88b26', '#33270d'],
     isDark: true,
+    tintOutlineInOutlineMode: false,
   },
   {
     id: 'ink-parchment',
@@ -40,6 +43,7 @@ export const PALETTES: readonly ColorPalette[] = [
     stroke: '#1d1b18',
     colors: ['#ebe5d8', '#d9d0be', '#bfb49f', '#9e927c', '#736855'],
     isDark: false,
+    tintOutlineInOutlineMode: false,
   },
   {
     id: 'sage-atelier',
@@ -49,6 +53,7 @@ export const PALETTES: readonly ColorPalette[] = [
     stroke: '#eef0e8',
     colors: ['#3f6654', '#507c67', '#67947e', '#84ab96', '#385949'],
     isDark: true,
+    tintOutlineInOutlineMode: false,
   },
   {
     id: 'terracotta-temple',
@@ -58,6 +63,7 @@ export const PALETTES: readonly ColorPalette[] = [
     stroke: '#2b201c',
     colors: ['#e8a848', '#d96b43', '#b84339', '#6e4c63', '#2d5166'],
     isDark: false,
+    tintOutlineInOutlineMode: true,
   },
   {
     id: 'celestial-indigo',
@@ -67,10 +73,15 @@ export const PALETTES: readonly ColorPalette[] = [
     stroke: '#d9e4f5',
     colors: ['#1e325c', '#2b4d85', '#3e6ea8', '#5c8fc4', '#263a66'],
     isDark: true,
+    tintOutlineInOutlineMode: false,
   },
 ] as const
 
 export const DEFAULT_PALETTE_ID = PALETTES[0].id
+
+export function hasPaletteId(id: string): boolean {
+  return PALETTES.some((p) => p.id === id)
+}
 
 export function getPaletteById(id: string): ColorPalette {
   return PALETTES.find((p) => p.id === id) ?? PALETTES[0]
@@ -98,7 +109,7 @@ export function getRingStrokeColor(
   ringRatio: number,
   fillMode: 'none' | 'solid' | 'gradient',
 ): string {
-  if (fillMode === 'none' && !palette.isDark && palette.id !== 'ink-parchment') {
+  if (fillMode === 'none' && palette.tintOutlineInOutlineMode) {
     const idx = Math.min(
       palette.colors.length - 1,
       Math.max(0, Math.floor(ringRatio * palette.colors.length)),
