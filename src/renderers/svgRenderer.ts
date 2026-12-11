@@ -132,11 +132,6 @@ export function renderSceneToSvgString(scene: MandalaScene, size = 1000): string
   const half = scene.radius * 1.08
   const span = half * 2
 
-  const defsBlock =
-    scene.gradients.length > 0
-      ? `  <defs>\n${scene.gradients.map(renderGradientDef).join('\n')}\n  </defs>\n`
-      : ''
-
   const layerBlocks = scene.layers
     .map((layer) => {
       const body = layer.shapes
@@ -147,14 +142,16 @@ export function renderSceneToSvgString(scene: MandalaScene, size = 1000): string
     })
     .join('\n')
 
-  return [
+  const parts = [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${fmt(-half)} ${fmt(-half)} ${fmt(span)} ${fmt(span)}" data-seed="${escapeAttr(scene.spec.seed)}" data-palette="${escapeAttr(scene.spec.paletteId)}">`,
     `  <title>Mandala ${escapeAttr(scene.spec.seed)}</title>`,
-    defsBlock +
-      `  <rect x="${fmt(-half)}" y="${fmt(-half)}" width="${fmt(span)}" height="${fmt(span)}" fill="${escapeAttr(scene.background)}" />`,
-    layerBlocks,
-    `</svg>`,
-    '',
-  ].join('\n')
+  ]
+
+  if (scene.gradients.length > 0) {
+    parts.push(`  <defs>\n${scene.gradients.map(renderGradientDef).join('\n')}\n  </defs>`)
+  }
+
+  parts.push(layerBlocks, `</svg>`, '')
+  return parts.join('\n')
 }

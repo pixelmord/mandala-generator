@@ -35,7 +35,7 @@ function createFakeCanvas2D() {
     save: () => calls.push('save'),
     restore: () => calls.push('restore'),
     translate: () => calls.push('translate'),
-    fillRect: () => calls.push('fillRect'),
+    clearRect: () => calls.push('clearRect'),
     beginPath: () => calls.push('beginPath'),
     closePath: () => calls.push('closePath'),
     moveTo: () => calls.push('moveTo'),
@@ -179,6 +179,7 @@ describe('Mandala generation and rendering pipeline', () => {
       expect(svg).toContain('</svg>')
       expect(svg).not.toContain('NaN')
       expect(svg).not.toContain('undefined')
+      expect(svg).not.toContain('<rect ')
       if (fillMode === 'gradient') {
         expect(svg).toContain('<defs>')
         expect(svg).toContain('url(#grad-')
@@ -187,7 +188,7 @@ describe('Mandala generation and rendering pipeline', () => {
       const fake = createFakeCanvas2D()
       renderSceneToCanvas2D(fake.ctx, 800, 800, scene)
       expect(fake.calls[0]).toBe('save')
-      expect(fake.calls[1]).toBe('fillRect')
+      expect(fake.calls[1]).toBe('clearRect')
       expect(fake.calls[fake.calls.length - 1]).toBe('restore')
       expect(fake.strokes).toBe(totalShapes)
       if (fillMode === 'none') {

@@ -21,7 +21,7 @@ export interface Canvas2DContextLike {
   save(): void
   restore(): void
   translate(x: number, y: number): void
-  fillRect(x: number, y: number, w: number, h: number): void
+  clearRect(x: number, y: number, w: number, h: number): void
   beginPath(): void
   closePath(): void
   moveTo(x: number, y: number): void
@@ -238,8 +238,7 @@ export function renderSceneToCanvas2D(
   scene: MandalaScene,
 ): void {
   ctx.save()
-  ctx.fillStyle = scene.background
-  ctx.fillRect(0, 0, width, height)
+  ctx.clearRect(0, 0, width, height)
 
   ctx.translate(width / 2, height / 2)
   ctx.lineJoin = 'round'
